@@ -130,17 +130,20 @@ export default function App() {
           </section>
         </>}
         {page === "planners" && <>
-          {!data.added.length && <p className="card">Nothing added yet. <a href="#templates">Choose from Templates</a>.</p>}
+          {!data.added.length && !data.pages.some(p => !p.template) && <p className="card">Nothing added yet. <a href="#templates">Choose from Templates</a>.</p>}
           {([["Daily", ["today", "deen", "routines", "journal"]], ["Weekly", ["week", "weekreview"]], ["Monthly", ["month", "monthreview"]], ["Trackers", ["habits", "period", "sleep", "mood", "finance", "academics", "hobbies"]]] as [string, string[]][]).map(([h, ids]) => {
             const mine = ids.filter(i => data.added.includes(i));
             return mine.length > 0 && <section key={h}><h2>{h}</h2>{mine.map(i => <p key={i}><a className="card tile" href={"#" + i}>{title(i)}</a></p>)}</section>;
           })}
-          {data.pages.length > 0 && <section><h2>My pages</h2>{data.pages.map(p => <p key={p.id}><a className="card tile" href={"#p-" + p.id}>{p.name}</a></p>)}</section>}
+          {data.pages.some(p => !p.template || data.added.includes(p.id)) && <section><h2>My pages</h2>{data.pages.filter(p => !p.template || data.added.includes(p.id)).map(p => <p key={p.id}><a className="card tile" href={"#p-" + p.id}>{p.name}</a></p>)}</section>}
         </>}
         {page === "templates" && <>
           {["today", ...Object.keys(names)].map(i => { const on = data.added.includes(i); return <div className="row card" key={i}><a className="grow" href={"#" + i}>{title(i)}</a>
             <button aria-pressed={on} onClick={() => setData({ ...data, added: on ? data.added.filter(x => x !== i) : [...data.added, i] })}>{on ? "Added ✓" : "Add"}</button></div>; })}
-          <p><a href="#create">My saved templates</a></p>
+          {data.pages.some(p => p.template) && <h2>My templates</h2>}
+          {data.pages.filter(p => p.template).map(p => { const on = data.added.includes(p.id); return <div className="row card" key={p.id}><a className="grow" href={"#p-" + p.id}>{p.name}</a>
+            <button aria-pressed={on} onClick={() => setData({ ...data, added: on ? data.added.filter(x => x !== p.id) : [...data.added, p.id] })}>{on ? "Added ✓" : "Add"}</button></div>; })}
+          <p><a href="#create">Make a new page</a></p>
         </>}
         {names[page] && <Template key={page} name={page} s={data.t} set={t => setData({ ...data, t })} days={data.days} setDays={(days, t) => setData({ ...data, days, t: t ?? data.t })} />}
         {(page === "create" || page.startsWith("p-")) && <Builder key={page} pages={data.pages} open={page.slice(2)} set={pages => setData(d => d && { ...d, pages })} />}
