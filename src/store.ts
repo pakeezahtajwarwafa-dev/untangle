@@ -2,9 +2,10 @@ import { Lab, freshLab } from "./lab";
 import type { Store } from "./Templates";
 import type { Page } from "./Builder";
 import type { Decor } from "./Decor";
+import type { LockData } from "./Lock";
 export type Task = { id: string; text: string; done: boolean };
 export type Day = { top: Task[]; todos: Task[] };
-export type Data = { version: 1; palette: string; dark: boolean; quotes: boolean; lastQuote: number; lastBackup: string; days: Record<string, Day>; lab: Lab; t: Store; pages: Page[]; decor: Decor; added: string[] };
+export type Data = { version: 1; palette: string; dark: boolean; quotes: boolean; lastQuote: number; lastBackup: string; days: Record<string, Day>; lab: Lab; t: Store; pages: Page[]; decor: Decor; added: string[]; lock?: LockData };
 export const fresh = (): Data => ({ version: 1, palette: "Lavender", dark: false, quotes: true, lastQuote: -1, lastBackup: "", days: {}, lab: freshLab(), t: { vals: {}, lists: {} }, pages: [], decor: { library: {}, pages: {} }, added: [] });
 
 const open = () => new Promise<IDBDatabase>((ok, no) => {

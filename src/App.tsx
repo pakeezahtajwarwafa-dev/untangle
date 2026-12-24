@@ -4,6 +4,8 @@ import Recaps from "./Recaps";
 import Template, { names } from "./Templates";
 import Builder from "./Builder";
 import Stickers from "./Decor";
+import { LockScreen, LockSettings } from "./Lock";
+import { emoji, Icon } from "./icons";
 import { quotes } from "./quotes";
 
 const palettes: Record<string, string[]> = {
@@ -32,6 +34,8 @@ export default function App() {
   const [page, setPage] = useState(route);
   const [note, setNote] = useState("");
   const [today, setToday] = useState(key);
+  const [locked, setLocked] = useState(true);
+  const hiddenAt = useRef(0);
   const queue = useRef(Promise.resolve());
 
   useEffect(() => {
@@ -41,7 +45,8 @@ export default function App() {
     }).catch(() => setNote("Your saved data couldn’t be opened. Close the app and try again."));
     const move = () => setPage(route());
     const wake = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible") { hiddenAt.current = Date.now(); return; }
+      if (Date.now() - hiddenAt.current > 30000) setLocked(true);
       setToday(key());
       setData(d => d && next(d));
     };
@@ -60,7 +65,7 @@ export default function App() {
     : { "--bg": pale, "--card": "#fff", "--ink": "#27233f", "--soft": soft, "--accent": deep, "--on": "#fff" };
   Object.entries(theme).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
 
-  const title = (i: string) => i === "today" ? "Daily to-do" : data.t.vals["title|" + i] || names[i];
+  const title = (i: string) => `${emoji[i]}  ${i === "today" ? "Daily to-do" : data.t.vals["title|" + i] || names[i]}`;
   const day = data.days[today] ?? blank();
   const setDay = (next: Day) => setData({ ...data, days: { ...data.days, [today]: next } });
   const row = (t: Task, list: "top" | "todos") => {
@@ -75,7 +80,8 @@ export default function App() {
   };
 
   const backup = async () => {
-    const stamped = { ...data, lastBackup: new Date().toISOString() };
+    const { lock, ...rest } = data;
+    const stamped = { ...rest, lastBackup: new Date().toISOString() };
     const filename = "untangle-backup.json", text = JSON.stringify(stamped);
     try {
       const claude = (window as any).claude;
@@ -88,13 +94,13 @@ export default function App() {
         a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
         a.download = filename; a.click();
       }
-      setData(stamped); setNote("Backup file made. Check your Downloads folder.");
+      setData({ ...stamped, lock }); setNote("Backup file made. Check your Downloads folder.");
     } catch { setNote("The backup wasn’t saved."); }
   };
   const restore = async (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.target, file = input.files?.[0];
     if (!file) return;
-    try { setData(parseBackup(await file.text())); setNote("Backup restored."); }
+    try { setData({ ...parseBackup(await file.text()), lock: data.lock }); setNote("Backup restored."); }
     catch { setNote("That file isn’t an Untangle backup. Nothing was changed."); }
     input.value = "";
   };
@@ -103,6 +109,7 @@ export default function App() {
 
   return (
     <>
+      {data.lock && locked && <LockScreen lock={data.lock} open={() => setLocked(false)} remove={() => setData(d => d && { ...d, lock: undefined })} />}
       <main>
         <header><h1>{page === "today" ? "Untangle" : page === "prefs" ? "Settings" : page.startsWith("p-") ? data.pages.find(p => p.id === page.slice(2))?.name || "My page" : (names[page] && (data.t.vals["title|" + page] || names[page])) ?? page[0].toUpperCase() + page.slice(1)}</h1>
           <button onClick={() => { location.hash = page === "prefs" ? "today" : "prefs"; }}>{page === "prefs" ? "Close" : "Settings"}</button></header>
@@ -123,6 +130,7 @@ export default function App() {
             <label><input type="checkbox" checked={data.dark} onChange={e => setData({ ...data, dark: e.target.checked })} /> Dark mode</label>
             <label><input type="checkbox" checked={data.quotes} onChange={e => setData({ ...data, quotes: e.target.checked })} /> Quote on opening</label>
           </section>
+          <LockSettings lock={data.lock} set={lock => { setLocked(false); setData({ ...data, lock }); }} />
           <section className="card"><h2>Backup</h2>
             <p>{data.lastBackup ? "Last backup: " + new Date(data.lastBackup).toLocaleDateString("en-GB") : "No backup yet."}</p>
             <button onClick={backup}>Export backup</button>
@@ -151,7 +159,7 @@ export default function App() {
         {!(window as any).claude && (page === "today" || page === "recaps" || page.startsWith("p-") || names[page]) && <button onClick={() => print()}>Print or save as PDF</button>}
         {(page === "today" || page.startsWith("p-") || names[page]) && <Stickers key={"s" + page} page={page} decor={data.decor} set={f => setData(d => d && { ...d, decor: f(d.decor) })} />}
       </main>
-      <nav>{tabs.map(t => <a key={t} href={"#" + t} aria-current={page === t ? "page" : undefined}>{t[0].toUpperCase() + t.slice(1)}</a>)}</nav>
+      <nav>{tabs.map(t => <a key={t} href={"#" + t} aria-current={page === t ? "page" : undefined}><Icon name={t} />{t[0].toUpperCase() + t.slice(1)}</a>)}</nav>
     </>
   );
 }
