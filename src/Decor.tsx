@@ -4,7 +4,7 @@ export type Placed = { id: string; art: string; x: number; y: number; w: number;
 export type Decor = { library: Record<string, string>; pages: Record<string, Placed[]> };
 const id = () => Math.random().toString(36).slice(2);
 
-const shrink = (file: File) => new Promise<string>((ok, no) => {
+export const shrink = (file: File) => new Promise<string>((ok, no) => {
   const reader = new FileReader();
   reader.onerror = () => no(reader.error);
   reader.onload = () => {

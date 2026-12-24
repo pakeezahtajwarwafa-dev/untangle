@@ -1,6 +1,8 @@
+import { Icon } from "./icons";
 import { useState } from "react";
+import { shrink } from "./Decor";
 
-export type Block = { title?: string; id: string; type: "text" | "list" | "table" | "tracker" | "chart"; text: string; font: string; size: number; bold: boolean; italic: boolean; kind: "bullet" | "check" | "number"; rows: string[][]; marks: Record<string, string> };
+export type Block = { title?: string; id: string; type: "text" | "list" | "table" | "tracker" | "chart" | "pic"; text: string; font: string; size: number; bold: boolean; italic: boolean; kind: "bullet" | "check" | "number"; rows: string[][]; marks: Record<string, string> };
 export type Page = { id: string; name: string; template: boolean; blocks: Block[] };
 const id = () => Math.random().toString(36).slice(2);
 const make = (type: Block["type"]): Block => ({ id: id(), type, text: "", font: "system-ui", size: 16, bold: false, italic: false, kind: "check", marks: {}, rows: type === "table" ? [["", ""], ["", ""]] : [["", ""]] });
@@ -8,7 +10,7 @@ const make = (type: Block["type"]): Block => ({ id: id(), type, text: "", font: 
 const copy = (b: Block, blank = false): Block => ({ ...b, id: id(), marks: blank ? {} : { ...b.marks }, text: blank ? "" : b.text,
   rows: b.rows.map((r, i) => r.map((c, j) => blank && ((b.type === "table" && i > 0) || (b.type === "chart" && j > 0) || (b.type === "list" && j > 0)) ? "" : c)) });
 
-export default function Builder({ pages, set, open }: { pages: Page[]; set: (p: Page[]) => void; open: string }) {
+export default function Builder({ pages, set, open, added }: { added: string[]; pages: Page[]; set: (p: Page[]) => void; open: string }) {
   const [asked, setAsked] = useState("");
   const page = pages.find(p => p.id === open);
   // an empty new page opens for designing; any page with blocks opens ready to fill in
@@ -26,11 +28,10 @@ export default function Builder({ pages, set, open }: { pages: Page[]; set: (p: 
   const update = (p: Partial<Page>) => set(pages.map(o => o.id === page.id ? { ...o, ...p } : o));
   const blocks = page.blocks;
   return <>
-    {!editing ? <button onClick={() => setEditing(true)}>Edit page</button> : <div className="chips"><input aria-label="Page name" value={page.name} onChange={e => update({ name: e.target.value })} />
-    <button onClick={() => setEditing(false)}>Done</button>
+    {!editing ? ((!page.template || added.includes(page.id)) && <button className="edit headedit" aria-label="Edit" onClick={() => setEditing(true)}><Icon name="edit" /></button>) : <div className="chips"><input aria-label="Page name" value={page.name} onChange={e => update({ name: e.target.value })} />
+    <button className="edit headedit" data-editing aria-label="Done" onClick={() => setEditing(false)}><Icon name="done" /></button>
     {!page.template && <button onClick={() => { update({ template: true }); setEditing(false); setAsked("saved"); }}>Save as template</button>}</div>}
     {asked === "saved" && <p role="status">Saved. You’ll find it under Templates, in My saved templates.</p>}
-    {!editing && <button onClick={sure("untick", () => update({ blocks: blocks.map(b => ({ ...b, marks: {}, rows: b.type === "list" ? b.rows.map(r => [r[0], ""]) : b.rows })) }))}>{asked === "untick" ? "Clear all ticks?" : "Untick all"}</button>}
     <div className={editing ? "" : "card"}>
     {blocks.map((b, n) => {
       const edit = (p: Partial<Block>) => update({ blocks: blocks.map(o => o.id === b.id ? { ...o, ...p } : o) });
@@ -46,6 +47,14 @@ export default function Builder({ pages, set, open }: { pages: Page[]; set: (p: 
           <select aria-label="Size" value={b.size} onChange={e => edit({ size: Number(e.target.value) })}>{[14, 16, 20, 24, 32].map(s => <option key={s}>{s}</option>)}</select>
           <button aria-pressed={b.bold} onClick={() => edit({ bold: !b.bold })}><b>B</b></button><button aria-pressed={b.italic} onClick={() => edit({ italic: !b.italic })}><i>I</i></button>
           {b.type === "list" && <select aria-label="List style" value={b.kind} onChange={e => edit({ kind: e.target.value as Block["kind"] })}><option value="check">Checkboxes</option><option value="bullet">Bullets</option><option value="number">Numbers</option></select>}</div>}
+        {b.type === "pic" && <>
+          {b.text && <img src={b.text} alt="" draggable={false} data-drag={editing || undefined} style={{ width: b.size > 40 ? b.size : 220, maxWidth: "100%", transform: `translate(${b.marks.x || 0}px,${b.marks.y || 0}px)`, touchAction: editing ? "none" : "auto" }}
+            onPointerDown={e => { if (!editing) return; const el = e.currentTarget, sx = e.clientX - Number(b.marks.x || 0), sy = e.clientY - Number(b.marks.y || 0); el.setPointerCapture(e.pointerId);
+              el.onpointermove = m => { el.style.transform = `translate(${m.clientX - sx}px,${m.clientY - sy}px)`; };
+              el.onpointerup = u => { el.onpointermove = el.onpointerup = null; edit({ marks: { x: String(u.clientX - sx), y: String(u.clientY - sy) } }); }; }} />}
+          {editing && <div className="chips"><label className="pick">{b.text ? "Change picture" : "Add picture"}<input type="file" accept="image/*" onChange={async e => { const f = e.target.files?.[0]; if (f) edit({ text: await shrink(f), size: 220 }); }} /></label>
+            {b.text && <><button onClick={() => edit({ size: Math.max(80, (b.size > 40 ? b.size : 220) - 30) })}>Smaller</button><button onClick={() => edit({ size: Math.min(330, (b.size > 40 ? b.size : 220) + 30) })}>Bigger</button></>}</div>}
+        </>}
         {b.type === "text" && <textarea rows={3} aria-label="Text" value={b.text} style={look} onChange={e => edit({ text: e.target.value })} />}
         {(b.type === "list" || b.type === "tracker" || b.type === "chart") && b.rows.map((r, i) => <div className="row" key={i}>
           {b.type === "list" && (b.kind === "check" ? <input type="checkbox" aria-label="Done" checked={r[1] === "1"} onChange={e => cell(i, 1, e.target.checked ? "1" : "")} /> : <span>{b.kind === "bullet" ? "•" : i + 1 + "."}</span>)}
@@ -59,7 +68,7 @@ export default function Builder({ pages, set, open }: { pages: Page[]; set: (p: 
           {nums.map((v, i) => <g key={i}>{b.text === "line" ? <circle cx={x(i)} cy={y(v)} r="3" fill="var(--accent)" /> : <rect x={x(i) - 100 / nums.length} y={y(v)} width={200 / nums.length} height={90 - y(v)} fill="var(--accent)" />}<text x={x(i)} y="104">{b.rows[i][0]}</text></g>)}</svg>
           <button onClick={() => edit({ text: b.text === "line" ? "" : "line" })}>{b.text === "line" ? "Bar chart" : "Line graph"}</button></>}
         {editing && <div className="chips">
-          {b.type !== "text" && <button onClick={() => edit({ rows: [...b.rows, b.rows[0].map(() => "")] })}>+ Row</button>}
+          {b.type !== "text" && b.type !== "pic" && <button onClick={() => edit({ rows: [...b.rows, b.rows[0].map(() => "")] })}>+ Row</button>}
           {b.type !== "text" && b.rows.length > 1 && <button onClick={sure("r" + b.id, () => edit({ rows: b.rows.slice(0, -1), marks: Object.fromEntries(Object.entries(b.marks).filter(([k]) => !k.endsWith("|" + (b.rows.length - 1)))) }))}>{asked === "r" + b.id ? "Delete last row?" : "− Row"}</button>}
           {b.type === "table" && <button onClick={() => edit({ rows: b.rows.map(r => [...r, ""]) })}>+ Column</button>}
           {b.type === "table" && b.rows[0].length > 1 && <button onClick={sure("c" + b.id, () => edit({ rows: b.rows.map(r => r.slice(0, -1)) }))}>{asked === "c" + b.id ? "Delete last column?" : "− Column"}</button>}
@@ -69,6 +78,6 @@ export default function Builder({ pages, set, open }: { pages: Page[]; set: (p: 
       </section>;
     })}
     </div>
-    {editing && <section className="card"><h2>Add a block</h2><div className="chips">{(["text", "list", "table", "tracker", "chart"] as const).map(t => <button key={t} onClick={() => update({ blocks: [...blocks, make(t)] })}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div></section>}
+    {editing && <section className="card"><h2>Add a block</h2><div className="chips">{(["text", "pic", "list", "table", "tracker", "chart"] as const).map(t => <button key={t} onClick={() => update({ blocks: [...blocks, make(t)] })}>{t === "pic" ? "Picture" : t[0].toUpperCase() + t.slice(1)}</button>)}</div></section>}
   </>;
 }
