@@ -196,7 +196,7 @@ export default function App() {
           <button onClick={() => blankPage(false)}>+ Blank page</button>
         </>}
         {page === "templates" && <>
-          {["today", ...Object.keys(names)].map(i => { const on = data.added.includes(i); return <div className="row card" key={i}><a className="grow" href={i === "today" ? "#today" : "#v-" + i}>{title(i)}</a>
+          {["today", ...Object.keys(names)].map(i => { const on = data.added.includes(i); return <div className="row card" key={i}><a className="grow" href={"#v-" + i}>{title(i)}</a>
             <button aria-pressed={on} onClick={() => setData({ ...data, added: on ? data.added.filter(x => x !== i) : [...data.added, i] })}>{on ? "Added ✓" : "Add"}</button></div>; })}
           <h2>My templates</h2>
           {data.pages.filter(p => p.template).map(p => { const on = data.added.includes(p.id); return <div className="row card" key={p.id}><a className="grow" href={"#p-" + p.id}>{p.name}</a>
@@ -205,6 +205,7 @@ export default function App() {
           <button onClick={() => blankPage(true)}>+ Make your own</button>
         </>}
         {names[id] && !preview && <Template key={page} name={id} canEdit={data.added.includes(id)} s={data.t} set={t => setData({ ...data, t })} days={data.days} setDays={(days, t) => setData({ ...data, days, t: t ?? data.t })} />}
+        {page === "v-today" && <p className="card">Daily to-do is your Today page: three things that matter and a to-do list. Tap Add in Templates to list it in your planners.</p>}
         {names[id] && preview && <><p className="card">Preview only. Tap Add in Templates, then fill it in under Planners.</p><fieldset disabled><Template key={page} name={id} s={{ vals: {}, lists: {} }} set={() => {}} days={{}} setDays={() => {}} /></fieldset></>}
         {page === "recaps" && <Recaps s={data.t} />}
         {!(window as any).claude && (page === "today" || page === "recaps" || page.startsWith("p-") || names[page]) && <button onClick={() => print()}><Icon name="print" /> Print or save as PDF</button>}

@@ -32,6 +32,7 @@ export default function Builder({ pages, set, open, added }: { added: string[]; 
     <button className="edit headedit" data-editing aria-label="Done" onClick={() => setEditing(false)}><Icon name="done" /></button>
     {!page.template && <button onClick={() => { update({ template: true }); setEditing(false); setAsked("saved"); }}>Save as template</button>}</div>}
     {asked === "saved" && <p role="status">Saved. You’ll find it under Templates, in My saved templates.</p>}
+    {editing && <button onClick={sure("page", () => { set(pages.filter(o => o.id !== page.id)); location.hash = "planners"; })}>{asked === "page" ? "Delete this page for good?" : "Delete page"}</button>}
     <div className={editing ? "" : "card"}>
     {blocks.map((b, n) => {
       const edit = (p: Partial<Block>) => update({ blocks: blocks.map(o => o.id === b.id ? { ...o, ...p } : o) });
