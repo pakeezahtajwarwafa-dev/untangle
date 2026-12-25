@@ -1,4 +1,5 @@
 import { Icon } from "./icons";
+import { DatePick, Empty } from "./Bits";
 import { useState } from "react";
 
 export type Store = { vals: Record<string, string>; lists: Record<string, string[]> };
@@ -39,7 +40,7 @@ export default function Template({ name, s, set, days, setDays, canEdit }: P & {
     const l = list(id, start);
     return <>
       {l.map((item, i) => <div className="row" key={item}>{row(item, i)}
-        <button aria-label={"Remove " + item} onClick={() => { if (asked === id + item) setList(id, l.filter(x => x !== item)); else setAsked(id + item); }}>{asked === id + item ? "Remove?" : "×"}</button></div>)}
+        <button className={/^(habits$|hobbies$|routine\||ac\|)/.test(id) ? "rm" : undefined} aria-label={"Remove " + item} onClick={() => { if (asked === id + item) setList(id, l.filter(x => x !== item)); else setAsked(id + item); }}>{asked === id + item ? "Remove?" : "×"}</button></div>)}
       <input placeholder="Add and press Enter" aria-label="Add an item" onKeyDown={e => {
         const t = e.currentTarget.value.trim();
         if (e.key === "Enter" && t && !l.includes(t)) { setList(id, [...l, t]); e.currentTarget.value = ""; }
@@ -86,7 +87,8 @@ export default function Template({ name, s, set, days, setDays, canEdit }: P & {
     const missed = Object.entries(s.vals).filter(([k, x]) => k.startsWith("pray|") && x === "Missed").length;
     body = <>
       <section className="card"><h2>Prayers</h2>{prayers.map(p => { const k = `pray|${day}|${p}`; return <div className="row" key={p}><span>{label(p)}</span>
-        <select aria-label={label(p)} value={at(date, p)} style={style(at(date, p))} onChange={e => put(k, e.target.value)}><option value="">Not marked</option>{(tick ? ["On time", "Missed", "Period break", ...(["Late hour", "Qada"].includes(at(date, p)) ? [at(date, p)] : [])] : statuses).map(x => <option key={x} value={x}>{tick && x === "On time" ? "✓ Done" : tick && x === "Missed" ? "✕ Missed" : x}</option>)}</select></div>; })}
+        {(() => { const all = tick ? ["", "On time", "Missed", "Period break"] : ["", ...statuses], x = at(date, p);
+          return <button className="pill" aria-label={`${label(p)}: ${x || "not marked"}. Tap to change`} style={style(x)} onClick={() => put(k, all[(all.indexOf(v(k) || x) + 1) % all.length])}>{tick && x === "On time" ? "✓ Done" : tick && x === "Missed" ? "✕ Missed" : x || "Tap to mark"}</button>; })()}</div>; })}
         <details><summary>Choose your colours</summary>{statuses.map(x => <div className="row" key={x}><span>{x}</span><input type="color" aria-label={x} value={colour(x)} onChange={e => put("colour|" + x, e.target.value)} /></div>)}</details></section>
       <section className="card">{extra.map(x => <div key={x}>{check(`deen|${day}|${x}`, label(x))}</div>)}</section>
       <section className="card"><div className="row"><span>Qada to make up</span><span><button aria-label="One less" onClick={() => put("qada", String(Math.max(-missed, Number(v("qada")) - 1)))}>−</button> <b>{Math.max(0, missed + Number(v("qada")))}</b> <button aria-label="One more" onClick={() => put("qada", String(Number(v("qada")) + 1))}>+</button></span></div>
@@ -97,11 +99,11 @@ export default function Template({ name, s, set, days, setDays, canEdit }: P & {
         <small>O on time, L late hour, Q qada, M missed, P period break</small></section>
     </>;
   } else if (name === "habits") {
-    body = <section className="card"><h2>{month}</h2>{items("habits", habitStart, (h, i) => <div className="grow"><b>{label(h)}</b>
-      <div className="days">{inMonth.map(d => { const k = `habit|${key(d)}|${h}`, on = v(k) === "1"; return <button key={d.getDate()} className={key(d) === key(new Date()) ? "now" : ""} aria-pressed={on} style={on ? { background: v(`hue|habits|${h}`) || hues[i % 6], color: "#222" } : undefined} onClick={() => put(k, on ? "" : "1")}>{on ? "✓" : d.getDate()}</button>; })}</div></div>)}</section>;
+    body = list("habits", habitStart).length === 0 ? <Empty icon="habits" text="Start with one small habit." action="+ Add a habit" onClick={() => setList("habits", ["My habit"])} /> : <section className="card"><h2>{month}</h2>{items("habits", habitStart, (h, i) => <div className="grow"><b>{label(h)}</b>
+      <div className="days habitdays">{inMonth.map(d => { const k = `habit|${key(d)}|${h}`, on = v(k) === "1"; return <button key={d.getDate()} className={key(d) === key(new Date()) ? "now" : ""} aria-pressed={on} style={on ? { background: v(`hue|habits|${h}`) || hues[i % 6], color: "#222" } : undefined} onClick={() => put(k, on ? "" : "1")}>{on ? "✓" : d.getDate()}</button>; })}</div></div>)}</section>;
   } else if (name === "routines") {
     body = <>{["Daily", "Skincare", "Haircare", "Fitness", "Diet"].map(r => { const off = v("off|" + r) === "1"; return <section className="card" key={r}>
-      <div className="row"><h2>{r}</h2><button onClick={() => put("off|" + r, off ? "" : "1")}>{off ? "Turn on" : "Turn off"}</button></div>
+      <div className="row"><h2>{r}</h2><button role="switch" aria-checked={!off} aria-label={r} className="switch" onClick={() => put("off|" + r, off ? "" : "1")} /></div>
       {!off && items("routine|" + r, [], step => check(`step|${day}|${r}|${step}`, label(step)))}</section>; })}</>;
   } else if (name === "journal") {
     body = <section className="card"><h2>How was your day?</h2><textarea rows={14} aria-label="Journal" value={v("journal|" + day)} onChange={e => put("journal|" + day, e.target.value)} /><p>What went well today? What can wait until tomorrow?</p></section>;
@@ -117,7 +119,7 @@ export default function Template({ name, s, set, days, setDays, canEdit }: P & {
     body = <>
       <section className="card">{[["bed", "Bedtime"], ["wake", "Wake time"]].map(([k, l]) => <div className="row" key={k}><span>{l}</span><input type="time" aria-label={l} value={v(`${k}|${day}`)} onChange={e => put(`${k}|${day}`, e.target.value)} /></div>)}
         <div className="row"><span>Hours slept</span><b>{hours(date) ?? "–"}</b></div>
-        <div className="row"><span>Quality</span><select aria-label="Quality" value={v("quality|" + day)} onChange={e => put("quality|" + day, e.target.value)}><option value="">Choose</option><option>Good</option><option>Okay</option><option>Poor</option></select></div></section>
+        <div className="row"><span>Quality</span><button className="pill" aria-label="Sleep quality, tap to change" style={v("quality|" + day) ? { background: ({ Good: "#cdeccb", Okay: "#fdeeb0", Poor: "#f8c9cd" } as Record<string, string>)[v("quality|" + day)], color: "#222" } : undefined} onClick={() => { const all = ["", "Good", "Okay", "Poor"]; put("quality|" + day, all[(all.indexOf(v("quality|" + day)) + 1) % all.length]); }}>{v("quality|" + day) || "Tap to mark"}</button></div></section>
       <section className="card full"><button onClick={() => setSpan(span === 7 ? 31 : 7)}>{span === 7 ? "Show month" : "Show week"}</button> <button onClick={() => setLine(!line)}>{line ? "Bar chart" : "Line graph"}</button>
         <svg viewBox="0 0 330 150" width="100%" fill="currentColor" fontSize="9" role="img" aria-label="Hours slept">
           {[4, 8, 12].map(n => <g key={n}><text x="0" y={y(n) + 3}>{n}h</text><line x1="18" x2="325" y1={y(n)} y2={y(n)} stroke="var(--soft)" /></g>)}
@@ -146,7 +148,7 @@ export default function Template({ name, s, set, days, setDays, canEdit }: P & {
     body = <><section className="card cal"><h2>{month}</h2><div className="days">{inMonth.map(d => <button key={d.getDate()} aria-pressed={d.getDate() === date.getDate()} style={v("date|" + key(d)) ? { background: hues[4], color: "#222" } : undefined} onClick={() => setDate(d)}>{d.getDate()}</button>)}</div>
         <p>Important on {date.getDate()}:</p>{field("date|" + day, "text", "Important date")}
         {inMonth.filter(d => v("date|" + key(d))).map(d => <p key={d.getDate()}>{d.getDate()}: {v("date|" + key(d))}</p>)}</section>
-      <section className="card"><h2>Monthly goals</h2>{items("goals|" + mk, [], g => { const id = `steps|${mk}|${g}`, st = list(id, []), done = st.filter(x => v(`${id}|${x}`)).length; return <div className="grow"><b>{g}</b> {st.length ? Math.round(done / st.length * 100) : 0}%<progress value={done} max={st.length || 1} />{items(id, [], x => check(`${id}|${x}`, x))}</div>; })}</section></>;
+      <section className="card goals"><h2>Monthly goals</h2>{!list("goals|" + mk, []).length && <p>What would make this month feel good? Type a goal and press Enter.</p>}{items("goals|" + mk, [], g => { const id = `steps|${mk}|${g}`, st = list(id, []), done = st.filter(x => v(`${id}|${x}`)).length; return <div className="grow"><b>{g}</b> {st.length ? Math.round(done / st.length * 100) : 0}%<progress value={done} max={st.length || 1} />{items(id, [], x => check(`${id}|${x}`, x))}</div>; })}</section></>;
   } else if (name === "monthreview") {
     body = <>{list("col|mr", mrStart).map(q => area(`mr|${mk}|${q}`, label(q)))}
       <section className="card"><h2>Goals</h2>{list("goals|" + mk, []).map(g => <div className="row" key={g}><span>{g}</span><select aria-label={g} value={v(`out|${mk}|${g}`)} onChange={e => put(`out|${mk}|${g}`, e.target.value)}><option value="">Choose</option><option>Reached</option><option>Carry forward</option><option>Drop</option></select></div>)}</section></>;
@@ -161,7 +163,7 @@ export default function Template({ name, s, set, days, setDays, canEdit }: P & {
       <section className="card">{rows.map((r, i) => <div className="row" key={i}><span>{r[0]}: {r[2]}</span><span>৳ {r[1]} <button aria-label="Remove" onClick={() => put(k, lines(k).filter((_, n) => n !== i).join("\n"))}>×</button></span></div>)}</section></>;
   } else if (name === "academics") {
     const total = week.reduce((a, d) => a + Number(v("study|" + key(d))), 0);
-    body = <>{["Subjects", "Assignments", "Exams", "Projects", "Research", "Skill learning", "Study hours"].map(b => { const off = v("off|ac|" + b) === "1"; return <section className="card" key={b}><div className="row"><h2>{b}</h2><button onClick={() => put("off|ac|" + b, off ? "" : "1")}>{off ? "Turn on" : "Turn off"}</button></div>
+    body = <>{["Subjects", "Assignments", "Exams", "Projects", "Research", "Skill learning", "Study hours"].map(b => { const off = v("off|ac|" + b) === "1"; return <section className="card" key={b}><div className="row"><h2>{b}</h2><button role="switch" aria-checked={!off} aria-label={b} className="switch" onClick={() => put("off|ac|" + b, off ? "" : "1")} /></div>
       {!off && (b === "Study hours" ? <><label>Hours on this day {field("study|" + day, "number", "Study hours")}</label><div className="bars">{week.map(d => <div key={key(d)}>{v("study|" + key(d))}<i style={{ height: Math.min(Number(v("study|" + key(d))), 12) * 8 }} />{d.getDate()}</div>)}</div><p>Total: {total} h</p></>
         : items("ac|" + b, [], x => <div className="grow">{b === "Assignments" ? check(`acdone|${x}`, label(x)) : label(x)}{(b === "Assignments" || b === "Exams") && field(`due|${b}|${x}`, "date", "Date for " + x)}</div>))}</section>; })}</>;
   } else if (name === "hobbies") {
@@ -180,7 +182,7 @@ export default function Template({ name, s, set, days, setDays, canEdit }: P & {
     </>;
   }
   return <>
-    <div className="row datebar"><button aria-label="Previous day" onClick={() => shift(-1)}>‹</button><input type="date" aria-label="Pick a date" value={`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`} onChange={e => { if (e.target.value) setDate(new Date(e.target.value + "T12:00")); }} /><button aria-label="Next day" onClick={() => shift(1)}>›</button></div>
+    <DatePick date={date} set={setDate} />
     {canEdit && <button className="edit headedit" aria-label={editing ? "Done" : "Edit"} onClick={() => { setEditing(!editing); setAsked(""); }}><Icon name={editing ? "done" : "edit"} /></button>}
     {editing ? editor : body}
   </>;

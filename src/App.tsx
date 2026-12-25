@@ -1,5 +1,6 @@
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { Data, Day, Task, load, save, parseBackup } from "./store";
+import { Empty } from "./Bits";
 import Recaps from "./Recaps";
 import Template, { names } from "./Templates";
 import Builder from "./Builder";
@@ -46,6 +47,9 @@ export default function App() {
   const hiddenAt = useRef(0);
   const [closed, setClosed] = useState(true);
   const [undo, setUndo] = useState<Data | null>(null);
+  const [full, setFull] = useState(false);
+  const [tidy, setTidy] = useState(false);
+  useEffect(() => { setFull(false); setTidy(false); }, [page]);
   const touch = useRef<[number, number] | null>(null);
   useEffect(() => { try { if (!closed) localStorage.setItem("untangle-last", JSON.stringify([page, Date.now()])); } catch {} }, [page, closed]);
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 10000); return () => clearTimeout(t); }, [undo]);
@@ -82,6 +86,7 @@ export default function App() {
   Object.assign(theme, { "--tint": deep });
   if (look && !data.dark) Object.assign(theme, { "--accent": deep });
   document.documentElement.dataset.style = style;
+  document.documentElement.style.colorScheme = data.dark ? "dark" : "light";
   Object.entries(theme).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
 
   const title = (i: string) => <><Icon name={i} /><span>{i === "today" ? "Daily to-do" : data.t.vals["title|" + i] || names[i]}</span></>;
@@ -99,7 +104,7 @@ export default function App() {
       <div className="row" key={t.id}>
         <input type="checkbox" aria-label="Done" checked={t.done} onChange={e => change({ done: e.target.checked })} />
         <input className={t.done ? "done" : ""} aria-label="Task" value={t.text} onChange={e => change({ text: e.target.value })} />
-        {list === "todos" && <button aria-label="Delete task" onClick={() => setDay({ ...day, todos: day.todos.filter(x => x.id !== t.id) })}>×</button>}
+        {list === "todos" && tidy && <button aria-label="Delete task" onClick={() => setDay({ ...day, todos: day.todos.filter(x => x.id !== t.id) })}>×</button>}
       </div>
     );
   };
@@ -133,7 +138,7 @@ export default function App() {
   const used = Object.keys(data.days).length > 0;
 
   // "t-" is a planner page showing today, "v-" is a clean template preview
-  const id = page.replace(/^[tv]-/, ""), brief = page.startsWith("t-"), preview = page.startsWith("v-");
+  const id = page.replace(/^[tv]-/, ""), brief = page.startsWith("t-") || (!full && ["deen", "habits", "mood", "sleep"].includes(page)), preview = page.startsWith("v-");
   const mine = data.pages.filter(p => !p.template || data.added.includes(p.id));
   const flow = ["today", "mp", "goals", "planners", ...data.added.filter(a => names[a] && a !== "monthreview").map(a => "t-" + a), ...mine.map(p => "p-" + p.id), "monthreview"];
   const at = flow.indexOf(page);
@@ -158,6 +163,9 @@ export default function App() {
           const to = preview || data.pages.some(p => "p-" + p.id === page && p.template && !data.added.includes(p.id)) ? "templates" : "planners";
           return <button className="back" onClick={() => { location.hash = to; }}><Icon name="back" /> {to === "templates" ? "Templates" : "Contents"}</button>;
         })()}
+        {page === "today" && data.days[today]?.todos.length ? <button className="headedit edit" aria-label={tidy ? "Done" : "Edit tasks"} onClick={() => setTidy(!tidy)}><Icon name={tidy ? "done" : "edit"} /></button> : null}
+        {!(window as any).claude && (page === "today" || page === "recaps" || page.startsWith("p-") || names[page]) && <button className="printbtn iconbtn" aria-label="Print or save as PDF" onClick={() => print()}><Icon name="print" /></button>}
+        {["deen", "habits", "mood", "sleep"].includes(page) && <button onClick={() => setFull(!full)}>{full ? "Hide month" : "Show month"}</button>}
         {note && <p role="status" className="card">{note}</p>}
         {page === "today" && <>
           <p className="eyebrow">Restart. Refocus. Restore.</p>
@@ -185,14 +193,14 @@ export default function App() {
             <label>Restore from a file (replaces what is here)<input type="file" accept=".json,application/json" onChange={restore} /></label>
           </section>
         </>}
-        {page === "mp" && <MonthPage pic={data.monthPics?.[new Date().getMonth()]} set={pic => setData(d => { if (!d) return d; const p = { ...d.monthPics }, m = new Date().getMonth(); if (pic) p[m] = pic; else delete p[m]; return { ...d, monthPics: p }; })} />}
+        {page === "mp" && <MonthPage look={data.monthLooks?.[new Date().getMonth()] ?? {}} setLook={l => setData(d => d && { ...d, monthLooks: { ...d.monthLooks, [new Date().getMonth()]: l } })} pic={data.monthPics?.[new Date().getMonth()]} set={pic => setData(d => { if (!d) return d; const p = { ...d.monthPics }, m = new Date().getMonth(); if (pic) p[m] = pic; else delete p[m]; return { ...d, monthPics: p }; })} />}
         {page === "goals" && <Template key="goals" name="month" s={data.t} set={t => setData({ ...data, t })} days={data.days} setDays={() => {}} />}
         {(page === "create" || page.startsWith("p-")) && <Builder key={page} pages={data.pages} open={page.slice(2)} added={data.added} set={pages => setData(d => d && { ...d, pages })} />}
         {page === "planners" && <>
           <h2>Contents</h2>
           {data.added.filter(a => names[a] || a === "today").map(i => <div className="row card" key={i}><a className="grow" href={"#" + i}>{title(i)}</a>{filled(i, data.t.vals, today) && <span>✓ today</span>}<button aria-label="Move up" onClick={() => up(i)}>↑</button></div>)}
           {mine.map(p => <p key={p.id}><a className="card tile" href={"#p-" + p.id}>{p.name}</a></p>)}
-          {!data.added.length && !mine.length && <p className="card">Nothing added yet. <a href="#templates">Choose from Templates</a>.</p>}
+          {!data.added.length && !mine.length && <Empty icon="planners" text="Your diary is waiting. Pick your first planner." action="Browse templates" onClick={() => { location.hash = "templates"; }} />}
           <button onClick={() => blankPage(false)}>+ Blank page</button>
         </>}
         {page === "templates" && <>
@@ -208,7 +216,7 @@ export default function App() {
         {page === "v-today" && <p className="card">Daily to-do is your Today page: three things that matter and a to-do list. Tap Add in Templates to list it in your planners.</p>}
         {names[id] && preview && <><p className="card">Preview only. Tap Add in Templates, then fill it in under Planners.</p><fieldset disabled><Template key={page} name={id} s={{ vals: {}, lists: {} }} set={() => {}} days={{}} setDays={() => {}} /></fieldset></>}
         {page === "recaps" && <Recaps s={data.t} />}
-        {!(window as any).claude && (page === "today" || page === "recaps" || page.startsWith("p-") || names[page]) && <button onClick={() => print()}><Icon name="print" /> Print or save as PDF</button>}
+        
         {(page === "today" || page.startsWith("p-") || (names[id] && !preview && id !== "monthreview")) && <Stickers key={"s" + page} page={page} decor={data.decor} set={f => setData(d => d && { ...d, decor: f(d.decor) })} />}
       </main>
       <footer>{new Date().toLocaleDateString("en-GB")}{at >= 0 && <span>page {at + 1} of {flow.length}</span>}</footer>

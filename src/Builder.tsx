@@ -1,4 +1,5 @@
 import { Icon } from "./icons";
+import { Empty } from "./Bits";
 import { useState } from "react";
 import { shrink } from "./Decor";
 
@@ -33,7 +34,8 @@ export default function Builder({ pages, set, open, added }: { added: string[]; 
     {!page.template && <button onClick={() => { update({ template: true }); setEditing(false); setAsked("saved"); }}>Save as template</button>}</div>}
     {asked === "saved" && <p role="status">Saved. You’ll find it under Templates, in My saved templates.</p>}
     {editing && <button onClick={sure("page", () => { set(pages.filter(o => o.id !== page.id)); location.hash = "planners"; })}>{asked === "page" ? "Delete this page for good?" : "Delete page"}</button>}
-    <div className={editing ? "" : "card"}>
+    {!editing && !blocks.length && <Empty icon="edit" text="A fresh page. Write or add a picture." action="Start this page" onClick={() => setEditing(true)} />}
+    <div className={editing || !blocks.length ? "" : "card"}>
     {blocks.map((b, n) => {
       const edit = (p: Partial<Block>) => update({ blocks: blocks.map(o => o.id === b.id ? { ...o, ...p } : o) });
       const cell = (i: number, j: number, value: string) => edit({ rows: b.rows.map((r, a) => a === i ? r.map((c, k) => k === j ? value : c) : r) });
